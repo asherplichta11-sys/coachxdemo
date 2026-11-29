@@ -1,4 +1,4 @@
-const CACHE_NAME = 'coachx-basketball-shell-v49';
+const CACHE_NAME = 'coachx-basketball-shell-v50';
 const APP_SHELL = [
   '/',
   '/style.css',
@@ -26,13 +26,11 @@ self.addEventListener('fetch', event => {
   });
   event.waitUntil(refresh.catch(() => {}));
   event.respondWith((async () => {
-    const cached = await cachedResponse;
-    if (cached) {
-      return cached;
-    }
     try {
       return await refresh;
     } catch {
+      const cached = await cachedResponse;
+      if (cached) return cached;
       if (request.mode === 'navigate') return (await caches.match('/')) || Response.error();
       return Response.error();
     }
