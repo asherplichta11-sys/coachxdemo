@@ -1,0 +1,20 @@
+{
+  "name": "coachx-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node local.mjs",
+    "check": "node --check server.mjs && node --check public/app.js",
+    "build": "node scripts/build.mjs",
+    "lint": "node --check server.mjs && node --check college-alumni.mjs && node --check opponent-rosters.mjs && node --check account-security.mjs && node --check 'api/[action].js' && node --check api/opponent-roster/refresh.js && node --check public/app.js && node --check public/stats-config.js"
+  },
+  "dependencies": {
+    "@vercel/blob": "2.6.1",
+    "cheerio": "1.1.2",
+    "motion": "12.23.26"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}

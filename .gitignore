@@ -1,0 +1,10 @@
+node_modules/
+.env*
+.vercel/
+data/*.tmp
+
+/public/motion.js
+
+data/accounts.json
+data/local-content.json
+data/tiger-shooting/

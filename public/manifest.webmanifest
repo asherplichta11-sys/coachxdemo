@@ -1,0 +1,17 @@
+{
+  "name": "CoachX Basketball Stats",
+  "short_name": "CoachX Stats",
+  "description": "Basketball stats and coaching tools by CoachX.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F6F1E7",
+  "theme_color": "#141414",
+  "icons": [
+    {
+      "src": "/assets/coachx-icon.png",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
