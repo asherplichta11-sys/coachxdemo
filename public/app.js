@@ -1,5 +1,23 @@
 'use strict';
 let data, siteAuthenticated=false, adminAuthenticated=false, currentSession=null, playerTab='stats', adminTab='coaches', search='';
+const demoStorageKey='coachx-visitor-workspace-v1';
+const demoCoach={isCoach:true,isPrimaryAdmin:true};
+let demoMode=false, demoSeed=null, demoWorkspace=null;
+function isDemoPage(){return ['coaches','analytics','managers'].includes(page())||page().startsWith('scout/')}
+function saveDemoWorkspace(next){
+  demoWorkspace=structuredClone(next);
+  try{localStorage.setItem(demoStorageKey,JSON.stringify(demoWorkspace))}catch{}
+}
+function enterDemoWorkspace(){
+  if(siteAuthenticated||demoMode||!isDemoPage()||!demoSeed)return;
+  try{demoWorkspace=JSON.parse(localStorage.getItem(demoStorageKey))}catch{}
+  if(!demoWorkspace?.site||!Array.isArray(demoWorkspace.games)||!Array.isArray(demoWorkspace.players)){
+    saveDemoWorkspace(CoachXDemo.prepare(demoSeed));
+  }
+  demoMode=true;
+  currentSession=demoCoach;
+  data=structuredClone(demoWorkspace);
+}
 let managerTigerSessions=[],managerTigerSessionId='',managerTigerSide=localStorage.getItem('coachx-tiger-shooting-side')==='right'?'right':'left',managerTigerScoreQueue=Promise.resolve(),managerTigerPollTimer=null;
 let teamEfficiencyFullscreen=false,teamEfficiencySessionId='',teamEfficiencySaveQueue=Promise.resolve(),teamEfficiencyQueuedSnapshot=null,teamEfficiencySaveRunning=false,teamEfficiencyOfflinePending=null,teamEfficiencySyncing=false,teamEfficiencyPollBusy=false;
 const teamEfficiencyPendingKey='team-efficiency-local';
@@ -130,7 +148,7 @@ function syncHomepagePhotoPreview(){const x=Number(document.getElementById('home
 const publicPageTabs = [['players','Player stats'],['team','Team stats'],['history','Our history'],['staff','Staff']];
 const pageTabEnabled = key => data.site.enabledPages?.[key] !== false;
 const accountPermissionFields=[['adminPortal','Admin portal access'],['editRoster','Edit CoachX roster'],['editGames','Edit schedule and opponent rosters'],['editStats','Enter and edit game stats'],['editTeamColors','Edit team colors'],['editDeflections','Edit deflections'],['editStaff','Edit staff'],['editContent','Edit site content and history'],['refreshStats','Refresh KHSAA and MaxPreps stats']];
-function canAdminTab(tab){if(tab==='team-shooting')return !currentSession?.isViewerOnly&&Boolean(currentSession?.isCoach||currentSession?.isPrimaryAdmin);if(currentSession?.isPrimaryAdmin)return true;if(currentSession?.isCoachViewer&&['coaches','opponent','report','live','scan','deflections','players','alumni','team-analytics','analytics'].includes(tab))return true;if(currentSession?.isCoach&&['coaches','program','games','teams','opponent','report','live','scan','refresh','deflections','players','alumni','team-analytics','analytics','team-efficiency'].includes(tab))return true;const p=currentSession?.permissions||{};const groups={'team-efficiency':['editStats'],program:['editRoster','editGames','editStats','editDeflections','editStaff','editContent','refreshStats'],live:['editStats'],'team-analytics':['editStats'],analytics:['editStats'],games:['editGames'],teams:['editGames','editTeamColors'],opponent:['editGames'],report:['editGames'],players:['editRoster','editStats'],staff:['editStaff'],scan:['editStats'],refresh:['refreshStats'],deflections:['editDeflections','editStats'],homepage:['editContent'],tabs:['editContent'],content:['editContent'],advanced:['editContent'],'player-widgets':['editContent']};return Boolean(groups[tab]?.some(key=>p[key]));}
+function canAdminTab(tab){if(demoMode&&tab==='users')return false;if(tab==='team-shooting')return !currentSession?.isViewerOnly&&Boolean(currentSession?.isCoach||currentSession?.isPrimaryAdmin);if(currentSession?.isPrimaryAdmin)return true;if(currentSession?.isCoachViewer&&['coaches','opponent','report','live','scan','deflections','players','alumni','team-analytics','analytics'].includes(tab))return true;if(currentSession?.isCoach&&['coaches','program','games','teams','opponent','report','live','scan','refresh','deflections','players','alumni','team-analytics','analytics','team-efficiency'].includes(tab))return true;const p=currentSession?.permissions||{};const groups={'team-efficiency':['editStats'],program:['editRoster','editGames','editStats','editDeflections','editStaff','editContent','refreshStats'],live:['editStats'],'team-analytics':['editStats'],analytics:['editStats'],games:['editGames'],teams:['editGames','editTeamColors'],opponent:['editGames'],report:['editGames'],players:['editRoster','editStats'],staff:['editStaff'],scan:['editStats'],refresh:['refreshStats'],deflections:['editDeflections','editStats'],homepage:['editContent'],tabs:['editContent'],content:['editContent'],advanced:['editContent'],'player-widgets':['editContent']};return Boolean(groups[tab]?.some(key=>p[key]));}
 
 function gameSelect(name, label, choices, selected, placeholder = '', required = true) {
   const options = selected && !choices.includes(selected) ? [selected, ...choices] : choices;
@@ -185,9 +203,9 @@ let offlineDbPromise;
 function readLocalOffline(key){try{return JSON.parse(localStorage.getItem(`coachx-offline:${key}`)||'null')}catch{return null}}
 function writeLocalOffline(key,value){try{localStorage.setItem(`coachx-offline:${key}`,JSON.stringify(value));return true}catch{return false}}
 function offlineDb(){if(!('indexedDB'in window))return Promise.resolve(null);if(!offlineDbPromise)offlineDbPromise=new Promise(resolve=>{try{const request=indexedDB.open(offlineDbName,1);request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('records'))request.result.createObjectStore('records')};request.onsuccess=()=>resolve(request.result);request.onerror=()=>resolve(null);request.onblocked=()=>resolve(null)}catch{resolve(null)}});return offlineDbPromise}
-async function offlineRead(key){const db=await offlineDb();if(!db)return readLocalOffline(key);return new Promise(resolve=>{let settled=false;const finish=value=>{if(settled)return;settled=true;resolve(value)};try{const tx=db.transaction('records','readonly'),request=tx.objectStore('records').get(key);request.onsuccess=()=>finish(request.result??readLocalOffline(key));request.onerror=()=>finish(readLocalOffline(key));tx.onabort=()=>finish(readLocalOffline(key));tx.onerror=()=>finish(readLocalOffline(key))}catch{finish(readLocalOffline(key))}})}
-async function offlineWrite(key,value){const db=await offlineDb();if(!db)return writeLocalOffline(key,value);return new Promise(resolve=>{let settled=false;const finish=ok=>{if(settled)return;settled=true;resolve(ok)};const fallback=()=>finish(writeLocalOffline(key,value));try{const tx=db.transaction('records','readwrite');tx.objectStore('records').put(value,key);tx.oncomplete=()=>finish(true);tx.onerror=fallback;tx.onabort=fallback}catch{fallback()}})}
-async function offlineRemove(key){try{localStorage.removeItem(`coachx-offline:${key}`)}catch{}const db=await offlineDb();if(!db)return;return new Promise(resolve=>{let settled=false;const finish=()=>{if(settled)return;settled=true;resolve()};try{const tx=db.transaction('records','readwrite');tx.objectStore('records').delete(key);tx.oncomplete=finish;tx.onerror=finish;tx.onabort=finish}catch{finish()}})}
+async function offlineRead(key){if(demoMode)key='demo:'+key;const db=await offlineDb();if(!db)return readLocalOffline(key);return new Promise(resolve=>{let settled=false;const finish=value=>{if(settled)return;settled=true;resolve(value)};try{const tx=db.transaction('records','readonly'),request=tx.objectStore('records').get(key);request.onsuccess=()=>finish(request.result??readLocalOffline(key));request.onerror=()=>finish(readLocalOffline(key));tx.onabort=()=>finish(readLocalOffline(key));tx.onerror=()=>finish(readLocalOffline(key))}catch{finish(readLocalOffline(key))}})}
+async function offlineWrite(key,value){if(demoMode)key='demo:'+key;const db=await offlineDb();if(!db)return writeLocalOffline(key,value);return new Promise(resolve=>{let settled=false;const finish=ok=>{if(settled)return;settled=true;resolve(ok)};const fallback=()=>finish(writeLocalOffline(key,value));try{const tx=db.transaction('records','readwrite');tx.objectStore('records').put(value,key);tx.oncomplete=()=>finish(true);tx.onerror=fallback;tx.onabort=fallback}catch{fallback()}})}
+async function offlineRemove(key){if(demoMode)key='demo:'+key;try{localStorage.removeItem(`coachx-offline:${key}`)}catch{}const db=await offlineDb();if(!db)return;return new Promise(resolve=>{let settled=false;const finish=()=>{if(settled)return;settled=true;resolve()};try{const tx=db.transaction('records','readwrite');tx.objectStore('records').delete(key);tx.oncomplete=finish;tx.onerror=finish;tx.onabort=finish}catch{finish()}})}
 async function clearPracticeSessionCaches(){
  const strip=value=>{if(!value||typeof value!=='object')return false;let changed=false;if(Object.hasOwn(value,'practiceSessions')){delete value.practiceSessions;changed=true}for(const key of ['value','base','data'])if(value[key]&&typeof value[key]==='object'&&strip(value[key]))changed=true;return changed};
  await offlineRemove('practice-sessions-local');
@@ -199,6 +217,16 @@ async function clearPracticeSessionCaches(){
 }
 function networkFailure(error){return navigator.onLine===false||error instanceof TypeError||error?.name==='AbortError'||/failed to fetch|networkerror|load failed|offline/i.test(error?.message||'')}
 async function api(path,method='GET',body,options={}){
+  const publicRead=method==='GET'&&['/api/session','/api/public-data','/api/demo-data'].includes(path);
+  const adminLogin=method==='POST'&&path==='/api/login'&&body?.scope==='admin';
+  if(!siteAuthenticated&&!publicRead&&!adminLogin){
+    if(!demoMode)throw Error('Open the Coaches Panel demo to use this tool.');
+    if(path==='/api/data'){
+      if(method==='PUT'){saveDemoWorkspace(body);return {ok:true,data:structuredClone(demoWorkspace)}}
+      if(method==='GET')return structuredClone(demoWorkspace);
+    }
+    return CoachXDemo.handle(path,method,body,demoWorkspace,saveDemoWorkspace);
+  }
   const controller=method==='GET'?new AbortController():null;
   const timer=controller?setTimeout(()=>controller.abort(),options.networkOnly?15000:7000):null;
   try{
@@ -222,7 +250,12 @@ async function loadAuthenticatedContent(){
   adminAuthenticated=session.adminAuthenticated;
   currentSession=session.user;
   if(!siteAuthenticated){
-    data=await api('/api/public-data');
+    demoMode=false;
+    const [publicResult,demoResult]=await Promise.allSettled([api('/api/public-data'),api('/api/demo-data')]);
+    if(publicResult.status!=='fulfilled')throw publicResult.reason;
+    data=publicResult.value;
+    demoSeed=demoResult.status==='fulfilled'?demoResult.value:null;
+    enterDemoWorkspace();
     teamEfficiencyOfflinePending=null;
     offlineSyncPending=false;
     return session;
@@ -242,7 +275,7 @@ function heading(title,description,extra=''){return `<div class="page-heading"><
 function court(dots=[],interactive=false){return `<div class="court" ${interactive?'id="input-court"':''}><svg viewBox="0 0 600 500" fill="none" aria-label="Basketball court"><g stroke="#adadad" stroke-width="2"><rect x="23" y="23" width="554" height="454"/><path d="M23 250h554"/><circle cx="300" cy="250" r="64"/><rect x="220" y="23" width="160" height="170"/><rect x="220" y="307" width="160" height="170"/><circle cx="300" cy="193" r="62"/><circle cx="300" cy="307" r="62"/><path d="M75 23v80a225 225 0 0 0 450 0V23M75 477v-80a225 225 0 0 1 450 0v80"/><path d="M270 50h60M270 450h60"/><circle cx="300" cy="64" r="12"/><circle cx="300" cy="436" r="12"/></g></svg>${dots.filter(d=>d.x!=null&&d.y!=null).map(d=>`<span class="court-dot ${String(d.type||'').toLowerCase().includes('miss')?'shot-miss':''}" style="left:${Math.max(0,Math.min(100,Number(d.x)||0))}%;top:${Math.max(0,Math.min(100,Number(d.y)||0))}%" title="${esc(playerName(d.playerId))} · ${esc(d.type)}"></span>`).join('')}</div>`}
 function sources(){return `<h2 class="section-title">Sources</h2><div class="sources">${data.sources.map(s=>`<a class="source" href="${url(s.url)}" target="_blank" rel="noopener"><span>↗</span><strong>${esc(s.name)}</strong><p>${esc(s.note)}</p></a>`).join('')}</div>`}
 
-function updateSignedInDisplay(){const label=document.getElementById('signed-in-user-name');if(!label)return;const username=currentSession?.username||'';const name=currentSession?.name||'';const badge=label.closest('.signed-in-user');if(badge)badge.hidden=!username;const signOut=document.getElementById('site-logout');if(signOut)signOut.hidden=!username;label.textContent=username?(name&&name!==username?`${name} · ${username}`:username):'Not signed in'}
+function updateSignedInDisplay(){const label=document.getElementById('signed-in-user-name');if(!label)return;const username=demoMode?'':currentSession?.username||'';const name=currentSession?.name||'';const badge=label.closest('.signed-in-user');if(badge)badge.hidden=!username;const signOut=document.getElementById('site-logout');if(signOut)signOut.hidden=!username;label.textContent=username?(name&&name!==username?`${name} · ${username}`:username):'Not signed in'}
 function isScrimmageGame(game){return String(game?.gameType||'').trim().toLowerCase()==='scrimmage'}
 function gameCountsTowardSeasonStats(game){return Boolean(game&&!game.practiceGame&&!game.testSampleStats&&!isScrimmageGame(game))}
 function seasonStatsWereIncluded(game){return Boolean(game&&!game.practiceGame&&!game.testSampleStats&&game.seasonStatsIncluded!==false)}
@@ -811,7 +844,7 @@ function alumniRecords(){
     .sort((a,b)=>(Number(a.graduationYear??a.spotlightYear??0)-Number(b.graduationYear??b.spotlightYear??0))||a.name.localeCompare(b.name));
 }
 function coachesPanel(){
-  const canUseTools=adminAuthenticated||currentSession?.isCoach||currentSession?.isCoachViewer;
+  const canUseTools=demoMode||adminAuthenticated||currentSession?.isCoach||currentSession?.isCoachViewer;
   const tools=[
     {tab:'analytics',title:'Analytics',detail:'Game-by-game team metrics, goal highlights, and season rollups.',meta:`${analyticsTrackedGames().length} games with box scores`},
     {tab:'team-efficiency',title:'OER / DER tracker',detail:'Track possessions and points for three practice teams, with saved sessions.',meta:`${(data.teamEfficiencySessions||[]).length} saved sessions`},
@@ -1801,11 +1834,11 @@ function bindStaffEditor() {
 
 function isLiveStatsContext(){return ['admin','coaches'].includes(page())&&adminTab==='live'&&Boolean(liveGameId)}
 let offlineSyncing=false,offlineSyncPending=false,liveStatsRefreshInProgress=false;
-function updateConnectivityBadge(){const badge=document.getElementById('connection-status');if(!badge)return;badge.classList.toggle('is-offline',!navigator.onLine);badge.textContent=!navigator.onLine?'Offline · saved on this iPad':offlineSyncing?'Syncing…':offlineSyncPending?(currentLiveGame()?'Online · sync after game':'Online · sync pending'):'Online';badge.setAttribute('aria-label',badge.textContent)}
-function persistRefreshContext(){if(!siteAuthenticated||!data)return;try{sessionStorage.setItem('coachx-refresh-context',JSON.stringify({page:page(),adminTab,playerTab,playerStatsGameId,liveGameId,scrollY:window.scrollY}))}catch{}}
+function updateConnectivityBadge(){const badge=document.getElementById('connection-status');if(!badge)return;if(demoMode){badge.textContent='Demo · saved on this device';badge.setAttribute('aria-label',badge.textContent);return}badge.classList.toggle('is-offline',!navigator.onLine);badge.textContent=!navigator.onLine?'Offline · saved on this iPad':offlineSyncing?'Syncing…':offlineSyncPending?(currentLiveGame()?'Online · sync after game':'Online · sync pending'):'Online';badge.setAttribute('aria-label',badge.textContent)}
+function persistRefreshContext(){if((!siteAuthenticated&&!demoMode)||!data)return;try{sessionStorage.setItem('coachx-refresh-context',JSON.stringify({page:page(),adminTab,playerTab,playerStatsGameId,liveGameId,scrollY:window.scrollY}))}catch{}}
 function restoreRefreshContext(){let saved;try{saved=JSON.parse(sessionStorage.getItem('coachx-refresh-context')||'null')}catch{return}if(!saved||typeof saved.page!=='string'||!/^[a-z0-9/_-]+$/i.test(saved.page))return;if(saved.page!==page())window.history.replaceState(null,'',`${location.pathname}${location.search}#${saved.page}`);if(saved.adminTab&&saved.adminTab!=='practice-stats'&&(saved.adminTab==='users'?currentSession?.isPrimaryAdmin:canAdminTab(saved.adminTab)))adminTab=saved.adminTab;if(saved.playerTab)playerTab=saved.playerTab;if(saved.playerStatsGameId==='season'||data.games.some(game=>game.id===saved.playerStatsGameId))playerStatsGameId=saved.playerStatsGameId;if(data.games.some(game=>game.id===saved.liveGameId))liveGameId=saved.liveGameId;requestAnimationFrame(()=>window.scrollTo(0,Math.max(0,Number(saved.scrollY)||0)))}
 async function refreshWholeWebsite(){if(['admin','coaches'].includes(page())&&adminTab==='live'){await refreshStatsDeskData();return}const button=document.getElementById('stats-refresh');if(button){button.disabled=true;button.textContent='Refreshing…'}try{if(liveGameId&&['admin','coaches'].includes(page())&&adminTab==='live'){while(true){const queue=liveSaveQueue;await queue.catch(()=>{});if(queue===liveSaveQueue)break}}if(teamEfficiencySaveRunning||teamEfficiencyQueuedSnapshot)await teamEfficiencySaveQueue.catch(()=>{});sessionStorage.setItem('coachx-refresh-context',JSON.stringify({page:page(),adminTab,playerTab,playerStatsGameId,liveGameId,scrollY:window.scrollY}));window.location.reload()}catch(error){if(button){button.disabled=false;button.textContent='↻ Refresh'}toast(`Refresh failed: ${error.message}`)}}
-async function syncOfflineLiveGame(){if(!navigator.onLine||offlineSyncing)return;const pending=await offlineRead(offlinePendingKey);if(!pending)return;offlineSyncPending=true;offlineSyncing=true;updateConnectivityBadge();try{const remote=await api('/api/data','GET',undefined,{networkOnly:true}),merged=mergeOfflineGame(remote,pending);await api('/api/data','PUT',merged);const synced=await api('/api/data','GET',undefined,{networkOnly:true});data=currentLiveGame()?.id===pending.gameId?mergeOfflineGame(synced,{base:pending.data,data:structuredClone(data),gameId:pending.gameId}):synced;await offlineRemove(offlinePendingKey);offlineSyncPending=false;toast('Offline game stats synced');render()}catch(error){offlineSyncPending=true;toast(`Offline stats are still saved on this iPad. Sync will retry: ${error.message}`)}finally{offlineSyncing=false;updateConnectivityBadge()}}
+async function syncOfflineLiveGame(){if((!siteAuthenticated&&!demoMode)||!navigator.onLine||offlineSyncing)return;const pending=await offlineRead(offlinePendingKey);if(!pending)return;offlineSyncPending=true;offlineSyncing=true;updateConnectivityBadge();try{const remote=await api('/api/data','GET',undefined,{networkOnly:true}),merged=mergeOfflineGame(remote,pending);await api('/api/data','PUT',merged);const synced=await api('/api/data','GET',undefined,{networkOnly:true});data=currentLiveGame()?.id===pending.gameId?mergeOfflineGame(synced,{base:pending.data,data:structuredClone(data),gameId:pending.gameId}):synced;await offlineRemove(offlinePendingKey);offlineSyncPending=false;toast('Offline game stats synced');render()}catch(error){offlineSyncPending=true;toast(`Offline stats are still saved on this iPad. Sync will retry: ${error.message}`)}finally{offlineSyncing=false;updateConnectivityBadge()}}
 async function refreshStatsDeskData(){
   const button=document.getElementById('live-save-refresh')||document.getElementById('stats-refresh'),inLiveProgram=['admin','coaches'].includes(page())&&adminTab==='live';
   if(button){button.disabled=true;button.textContent='Saving…'}
@@ -1833,7 +1866,7 @@ async function refreshStatsDeskData(){
     }
     data=merged;
     if(adminTab==='practice-stats'&&['admin','coaches'].includes(page()))practiceLocalLoaded=true;
-    render();toast(hasPending?'Refreshed · pending offline stats synced':'Live stats saved to server · game refreshed');
+    render();toast(demoMode?'Demo stats saved on this device':hasPending?'Refreshed · pending offline stats synced':'Live stats saved to server · game refreshed');
   }catch(error){toast(`Refresh failed. Local stats are still on this device: ${error.message}`)}
   finally{liveStatsRefreshInProgress=false;if(inLiveProgram){app.inert=false;app.removeAttribute('aria-busy')}const current=document.getElementById('live-save-refresh')||document.getElementById('stats-refresh');if(current){current.disabled=false;current.innerHTML=current.id==='live-save-refresh'?'↻ Save &amp; Refresh':'Refresh'}updateConnectivityBadge()}
 }
@@ -1945,6 +1978,7 @@ function render() {
   if(currentSession?.mustChangePassword){renderPasswordChange();return}
   const managerLinks=[...document.querySelectorAll('.sidebar nav a[data-page="managers"]')];
   managerLinks.slice(1).forEach(link=>link.remove());
+  enterDemoWorkspace();
   updateSignedInDisplay();
   updateConnectivityBadge();
   const requestedPage = page()==='managers'?'coaches':page();
@@ -1952,9 +1986,9 @@ function render() {
   const viewerBlockedPage = currentSession?.isViewerOnly && !['overview','history'].includes(requestedPage);
   const analyticsBlockedPage=requestedPage==='analytics'&&!canAdminTab('analytics');
   const currentPage = viewerBlockedPage  || analyticsBlockedPage  || (!scoutingRoute && requestedPage!=='analytics' && !['admin','coaches'].includes(requestedPage) && !pageTabEnabled(requestedPage)) || (scoutingRoute&&!adminAuthenticated&&!currentSession?.isCoach&&!currentSession?.isCoachViewer) ? 'overview' : (scoutingRoute?'scout':requestedPage);
-  if (currentPage !== requestedPage) window.history.replaceState(null, '', '#overview');
+  if (currentPage !== requestedPage && !scoutingRoute) window.history.replaceState(null, '', '#overview');
   const currentTab = currentPage === 'players' ? playerTab : ['admin','coaches'].includes(currentPage)
-    ? (adminAuthenticated ? adminTab : 'sign-in') : '';
+    ? (currentPage==='coaches'&&(demoMode||currentSession?.isCoach||currentSession?.isCoachViewer)||adminAuthenticated ? adminTab : 'sign-in') : '';
   const viewKey = currentPage + ':' + currentTab;
   const liveDeskOpen=['admin','coaches'].includes(currentPage)&&adminTab==='live'&&Boolean(liveGameId);
   const practiceDeskOpen=['admin','coaches'].includes(currentPage)&&adminTab==='practice-stats'&&currentSession?.isPrimaryAdmin===true;
@@ -1976,7 +2010,7 @@ function render() {
 
   const views = {overview, players, team, history, staff, admin,coaches:coachesPortal,analytics:analyticsPortal,scout:opponentScoutPage};
   stopPageMotion();
-  app.innerHTML = (views[currentPage] || overview)();
+  app.innerHTML = (demoMode&&['coaches','analytics','scout'].includes(currentPage)?'<p class="notice" role="status">Demo workspace · Changes are saved on this device.</p>':'')+(views[currentPage] || overview)();
   app.classList.toggle('coach-viewer-mode',Boolean(currentSession?.isCoachViewer&&['admin','coaches'].includes(currentPage)));
   if(currentSession?.isCoachViewer&&['admin','coaches'].includes(currentPage)){
     app.querySelectorAll('button:not([data-coach-target]):not([data-coach-home]):not(#open-live-game):not(#close-live-game):not(#live-print-boxscore):not(#live-fullscreen-toggle)').forEach(button=>{button.disabled=true;button.setAttribute('aria-disabled','true');button.title='View-only account'});
@@ -2295,7 +2329,7 @@ document.getElementById('def-content')?.addEventListener('click',event=>{
 if(page()==='players'&&playerTab==='deflections')animateDeflectionTrend();
 document.getElementById('def-print-order')?.addEventListener('change',event=>{deflectionPrintOrder=event.currentTarget.value});
 document.getElementById('print-deflections')?.addEventListener('click', printDeflections);
-document.getElementById('login-form')?.addEventListener('submit',async e=>{e.preventDefault();try{await api('/api/login','POST',{...Object.fromEntries(new FormData(e.target)),scope:'admin'});adminTab='program';await loadAuthenticatedContent();render();if(navigator.onLine)syncOfflineLiveGame()}catch(err){document.getElementById('login-error').textContent=err.message}});document.getElementById('logout')?.addEventListener('click',async()=>{await api('/api/logout','POST',{scope:'site'});liveGameId='';await offlineRemove('api:/api/session');await offlineRemove('api:/api/data');await loadAuthenticatedContent();render()});
+document.getElementById('login-form')?.addEventListener('submit',async e=>{e.preventDefault();try{await api('/api/login','POST',{...Object.fromEntries(new FormData(e.target)),scope:'admin'});if(demoMode){location.reload();return}adminTab='program';await loadAuthenticatedContent();render();if(navigator.onLine)syncOfflineLiveGame()}catch(err){document.getElementById('login-error').textContent=err.message}});document.getElementById('logout')?.addEventListener('click',async()=>{await api('/api/logout','POST',{scope:'site'});liveGameId='';await offlineRemove('api:/api/session');await offlineRemove('api:/api/data');await loadAuthenticatedContent();render()});
 document.getElementById('homepage-photo-file')?.addEventListener('change',event=>{const file=event.currentTarget.files[0];if(!file)return;const preview=document.getElementById('homepage-photo-preview');preview.src=URL.createObjectURL(file);syncHomepagePhotoPreview()});
 for(const id of ['homepage-photo-position-x','homepage-photo-position-y','homepage-photo-position-scale'])document.getElementById(id)?.addEventListener('input',syncHomepagePhotoPreview);
 const photoStage=document.getElementById('homepage-photo-position-stage');let photoDrag=null;

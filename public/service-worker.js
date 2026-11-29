@@ -1,10 +1,11 @@
-const CACHE_NAME = 'coachx-basketball-shell-v50';
+const CACHE_NAME = 'coachx-basketball-shell-v51';
 const APP_SHELL = [
   '/',
   '/style.css',
   '/motion.js',
   '/stats-config.js',
   '/app.js',
+  '/demo-workspace.js',
   '/manifest.webmanifest',
   '/assets/coachx-wordmark.jpg',
   '/assets/coachx-icon.png'
