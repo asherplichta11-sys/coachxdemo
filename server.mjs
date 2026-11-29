@@ -10,6 +10,8 @@ const seedPath=path.join(root,'data/content.json');
 const dataPath=path.join(root,'data/local-content.json');
 const accountsPath=process.env.ACCOUNTS_FILE || path.join(root,'data/accounts.json');
 const hosted = process.env.VERCEL === '1';
+const hasBlobCredentials = Boolean(process.env.BLOB_READ_WRITE_TOKEN ||
+  (process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN));
 const loginUsername = process.env.SITE_LOGIN_USERNAME || '';
 const passwordVerifier = (process.env.SITE_LOGIN_PASSWORD_HASH || '').split(':');
 const passwordSalt = /^[a-f0-9]{32}$/.test(passwordVerifier[0] || '') ? Buffer.from(passwordVerifier[0], 'hex') : null;
@@ -63,7 +65,7 @@ function mergeAlumniSeasonStats(existing={},scanned={}){
 }
 
 async function readContent() {
-  if (hosted && process.env.BLOB_READ_WRITE_TOKEN) {
+  if (hosted && hasBlobCredentials) {
     const {get} = await import('@vercel/blob');
     const content = await get(blobPath, {access: 'private', useCache: false});
     if (content?.stream) {
@@ -112,7 +114,7 @@ async function tigerShootingResponse(session){const [left,right]=await Promise.a
 
 async function readAccounts() {
   if (hosted) {
-    if (!process.env.BLOB_READ_WRITE_TOKEN) return {users:[]};
+    if (!hasBlobCredentials) return {users:[]};
     const {get} = await import('@vercel/blob');
     const saved = await get(accountsBlobPath, {access:'private', useCache:false});
     if (saved?.stream) return await new Response(saved.stream).json();
