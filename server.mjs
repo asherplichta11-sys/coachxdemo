@@ -319,7 +319,7 @@ if(url.pathname==='/api/google-drive-config'&&req.method==='GET'){
   return json(res,200,{configured:Boolean(config.apiKey&&config.clientId&&config.appId),...config});
 }
 if(url.pathname==='/api/tiger-shooting'){
-  const user=await sessionUser(req,'site');if(!user||(!user.isManager&&!user.isPrimaryAdmin))return json(res,403,{error:'Managers access is required'});
+  const user=await sessionUser(req,'site');if(!user||(!user.isCoach&&!user.isPrimaryAdmin))return json(res,403,{error:'Coaches access is required'});
   if(req.method==='GET'){const sessions=(await tigerShootingSessions()).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));return json(res,200,{sessions:await Promise.all(sessions.map(tigerShootingResponse))})}
   if(req.method==='POST'){
     const bodyData=await body(req),sessions=await tigerShootingSessions();
@@ -344,7 +344,7 @@ if(url.pathname==='/api/tiger-shooting'){
   return json(res,405,{error:'Method not allowed'});
 }
 if(url.pathname==='/api/tiger-shooting-score'&&req.method==='POST'){
-  const user=await sessionUser(req,'site');if(!user||(!user.isManager&&!user.isPrimaryAdmin))return json(res,403,{error:'Managers access is required'});
+  const user=await sessionUser(req,'site');if(!user||(!user.isCoach&&!user.isPrimaryAdmin))return json(res,403,{error:'Coaches access is required'});
   const fields=await body(req),id=String(fields.id||''),side=String(fields.side||''),delta=Number(fields.delta);
   if(!/^[a-f0-9]{24}$/.test(id)||!['left','right'].includes(side)||![2,3].includes(delta))return json(res,400,{error:'Choose a valid session, side, and 2- or 3-point shot'});
   const session=(await tigerShootingSessions()).find(item=>item.id===id);if(!session)return json(res,404,{error:'Team Shooting session not found'});if(session.status!=='active')return json(res,409,{error:'This Team Shooting session has been finished'});
