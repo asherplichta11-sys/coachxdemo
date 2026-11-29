@@ -112,6 +112,7 @@ async function tigerShootingResponse(session){const [left,right]=await Promise.a
 
 async function readAccounts() {
   if (hosted) {
+    if (!process.env.BLOB_READ_WRITE_TOKEN) return {users:[]};
     const {get} = await import('@vercel/blob');
     const saved = await get(accountsBlobPath, {access:'private', useCache:false});
     if (saved?.stream) return await new Response(saved.stream).json();
