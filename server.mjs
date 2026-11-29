@@ -352,6 +352,7 @@ if(url.pathname==='/api/tiger-shooting-score'&&req.method==='POST'){
   const key=tigerShootingPath(id,side),current=await readTigerShootingDoc(key),score=Math.max(0,Number(current?.score)||0)+delta;if(score>1000000)return json(res,400,{error:'Score limit reached'});
   await writeTigerShootingDoc(key,{score,updatedAt:new Date().toISOString()});return json(res,200,{id,side,score});
 }
+if(url.pathname==='/api/demo-data'&&req.method==='GET'){return json(res,200,await readSeed());}
 if(url.pathname==='/api/public-data'&&req.method==='GET'){return json(res,200,overviewHistoryContent(await readContent(),true));}
 if(url.pathname==='/api/data'&&req.method==='GET'){const user=await sessionUser(req,'site');if(!user)return json(res,401,{error:'Sign in to the website to view its content'});const content=await readContent(),admin=user.isPrimaryAdmin||user.isViewerOnly?null:await sessionUser(req,'admin');return json(res,200,visibleContentForUser(content,user,admin));}
 if(url.pathname==='/api/session'){
