@@ -4,7 +4,7 @@ A basketball team workspace with a live game clock and scorebook, player and tea
 
 ## Local development
 
-Use Node.js 22 or later. Run `npm install`, `npm run build`, and `npm start`. Open [the local app](http://localhost:3010) when using the supplied local configuration. Sign in, then select **Admin Access** and sign in again with the same account.
+Use Node.js 22 or later. Run `npm install`, `npm run build`, and `npm start`. Open [the local app](http://localhost:3010) when using the supplied local configuration. Visitors can open the site directly. Select **Admin Access** to sign in and manage the team.
 
 Create an ignored `.env.local` with `SITE_LOGIN_USERNAME`, `SITE_LOGIN_PASSWORD_HASH`, and `SITE_LOGIN_SESSION_KEY`. The password verifier consists of a random 16-byte salt in hexadecimal, a colon, and a 64-byte scrypt hash in hexadecimal. Use an independently generated random session key. Set `PORT=3010` for local use alongside other projects.
 
