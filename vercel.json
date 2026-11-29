@@ -1,0 +1,15 @@
+{
+  "framework": null,
+  "outputDirectory": "public",
+  "functions": {
+    "api/[action].js": {
+      "includeFiles": "data/content.json",
+      "maxDuration": 60
+    },
+    "api/opponent-roster/refresh.js": {
+      "includeFiles": "data/content.json",
+      "maxDuration": 60
+    }
+  },
+  "buildCommand": "npm run lint && npm run build"
+}
